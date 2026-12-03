@@ -4,15 +4,25 @@ All notable changes to **KernBox** are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+### Added
+- **Dual JNI Locale & Carrier Lock (`stealth/`)**: Intercepted `AssetManager.nativeSetConfiguration` (`v33` Android 11–13 and `v34` Android 14+ signatures) and deadlock-free `com.android.icu.util.LocaleNative.setDefaultNative` (with Android 10–11 `libcore.icu.ICU.setDefaultLocale` fallback) so both main sandbox processes and `isolatedProcess` keep configured locale/timezone locked against `ActivityThread`/`ResourcesImpl` resets.
+- **`/proc/*/maps` `memfd` Sanitization & `Settings.Global` ADB Masking (`stealth/`)**: Sanitized `/proc/self/maps` and `/proc/*/maps` via `open`/`openat`/`fopen` PLT hooks into `memfd_create` descriptors stripping injected module traces; extended `system_server` `mCpHelper` Binder proxy (`SettingsProvider`) plus `usb` (`IUsbManager`) and `adb` (`IAdbManager`) masking when `hide_adb` is active.
+- **TrickyStore Companion Integration (`guard/`)**: Automatic zero-overhead `target.txt` and `security_patch.txt` sync in `SyncSandboxAppPoliciesWithOpts` and live `tricky_store_active` / `tricky_store_keybox` status telemetry.
+- **Community Governance (`CODE_OF_CONDUCT.md`)**: Added Contributor Covenant v2.1 and removed internal workspace tracking artifacts from Git.
+
 ### Changed & Optimized
-- **Deep Environment & Anti-Detection Stealth Expansion (`stealth/`, `guard/`)**:
-  - Expanded native PLT property/interface hooks to 14 property target libraries (`kMaxPropHookSlots=48`) and 6 network libraries (`kMaxNetHookSlots=12`), added `dummy`/`p2p` interface sanitization, `System.setProperty("user.timezone", ...)`, `gsm.network.type` (`LTE`, multi-SIM aware), and `hide_adb` native property masking (`init.svc.adbd`, `sys.usb.state`, `sys.usb.config`, `persist.sys.usb.config`).
-  - Expanded `system_server` Binder proxy to cover `usb` (`IUsbManager`) and `adb` (`IAdbManager`), hardened `wifi` (`getWifiApState`, `isWifiApEnabled`), `location` (`isLocationEnabled`, GNSS hardware queries), and `bluetooth_manager` (`getAdapter`), and populated per-user `Settings.System.system_locales` in `SyncSandboxAppPoliciesWithOpts`.
-- **Static C11 Zero-GC `sandbox_broker` & `AF_NETLINK` Routing (`broker/`, `guard/internal/netfilter/rtnetlink_*.go`)**: Replaced Go broker with a pure C11 single-thread `epoll` + `signalfd` daemon (zero `PT_INTERP`/`DT_NEEDED`/`TEXTREL`), and replaced `ip` subprocess forks in `verifyTProxyRouting` / `ensureTProxyRouting` / `cleanupTProxyRouting` with direct Linux `NETLINK_ROUTE` syscalls supporting stale `pref 2025` rule self-healing.
-- **Extreme Footprint & Memory Squeeze (`guard/`, `broker/`, `stealth/`, `packaging/`)**:
-  - Replaced `"net/http"` / `"net/url"` in `mihomo_flush.go` with a dedicated 120-line loopback HTTP/1.1 client and replaced `"crypto/x509"` in `apkcert.go` with strict ASN.1 DER structural validation, cutting `sandbox_guard` from `7,143,586 B` to `4,587,682 B` (-35.8%), removing `net/http`, `crypto/tls`, `crypto/x509`, and `vendor/golang.org/x/net` (enforced in CI), tuning `GOMAXPROCS=1` / `GOGC=10` / `GOMEMLIMIT=3MiB` + `debug.FreeOSMemory()`, and shrinking runtime PSS from `8.66 MiB` to `7.28 MiB`.
-  - Eliminated `<stdio.h>` (`vsnprintf`/`snprintf`/`fprintf`/`perror`) from `broker/` and enabled `-Oz -flto -fmerge-all-constants -Wl,--icf=all` across `broker/` (`259,192 B` / ~253 KB) and `stealth/` (`zygisk/arm64-v8a.so`: `306,208 B` -> `271,016 B`).
-  - Removed the post-install duplicate `$MODPATH/bin` copy in `customize.sh.tmpl`, reducing variant ZIP size from `~3.18 MB` to `~2.08 MB` and total on-device disk footprint from `15.22 MiB` to `5.68 MiB`.
+- **Zero-STL Zygisk `.so` (`stealth/`)**: Replaced C++ STL containers with fixed-capacity `FixedStr`/`FixedIntVec` and static BSS buffers, compiling with `-nostdlib++ -fno-threadsafe-statics` and shrinking `zygisk-hyperos-arm64-v8a.so` by 62.2% (`322,944 B` -> `122,160 B`, including the 67 KB embedded DEX).
+- **Zero-Bloat `sandbox_guard` (`guard/`, `.github/workflows/ci.yml`)**:
+  - Replaced `"net/http"`, `"crypto/x509"`, `"encoding/asn1"`, `"math/big"`, and all `"regexp"` usages across `mihomo_flush.go`, `apkcert.go`, `contracts.go`, `hideapps_hyperos.go`, `sandbox_apps.go`, `identity.go`, and `user_lifecycle.go`, shrinking `sandbox_guard` from `7,143,586 B` -> `4,260,002 B` (`~4.06 MiB`) and enforcing all 9 heavy packages in CI.
+  - Tuned `debug.SetMemoryLimit(2 << 20)` + `debug.FreeOSMemory()` after sync/pause, dropping active PSS to `~6.2–6.6 MiB` and total on-device module+guard footprint from `15.22 MiB` to `~4.58 MiB` (`4,694 KB`).
+  - Added a `600 ms` shallow-copy `GET_STATUS` cache, 4-worker parallel policy sync & `process_madvise(MADV_PAGEOUT)` memory reclaim, and boosted `BoostUIDLaunch` `cpu.uclamp.min` to `"80"`.
+- **Static C11 Zero-GC `sandbox_broker` & `AF_NETLINK` Routing (`broker/`, `guard/internal/netfilter/`)**: Replaced the Go broker with a pure C11 single-thread `<stdio.h>`-free `epoll` + `signalfd` daemon (`~253 KB`, `~184–280 KB` PSS, zero `PT_INTERP`/`TEXTREL`), and replaced `ip` subprocess forks with native `NETLINK_ROUTE` syscalls and stale `pref 2025` rule cleanup.
+- **Perceived UX Performance (`controller/` -> `KernBox.apk`)**: Added `StatusSnapshot.toSafeCacheJson()` Stale-While-Revalidate Frame-1 restore (`~279 ms` cold start), background signing cert hash resolution, lazy initialization of all bottom sheets, 3-thread progressive icon decoding, batched async icon decode in `AddAppSheet`, single-RPC optimistic Quick Settings tile toggles (`SandboxTileService`), native permission-free haptics (`Motion`), and 30fps throttled active breathing halo draws.
+
+### Fixed
+- Eliminated `broker_core` mid-RPC epoll spin, fixed Netlink message alignment/dedup edge cases, removed redundant `customize.sh` binary copies (`SC2115`), removed `local` outside shell functions in `service.sh`, and resolved launcher prewarm races under `-race`.
 
 ## [1.2.0] - 2026-11-25
 

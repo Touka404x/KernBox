@@ -6,9 +6,10 @@ Thank you for contributing! Because this repository builds multi-OEM rooted syst
 
 1. **Zero Personal Data or Device Identifiers**: Never commit serial numbers, device model codes tied to personal hardware, IP addresses, local filesystem paths, or keystores (`.p12`, `.jks`, `.keystore`).
 2. **Strict UNIX LF Line Endings**: All `.sh`, `.sh.tmpl`, and `.rule` files must use LF (`\n`), never CRLF (`\r\n`).
-3. **Compile-Time Specialization Discipline**:
+3. **Compile-Time Specialization & Zero-Bloat Dependency Discipline**:
    - Put OEM-specific constants, clone user exclusions, bloat lists, and property slots strictly behind OEM build tags (`oem_hyperos`, `oem_aosp`, `oem_oplus`, `oem_oneui`, `oem_generic` / `-DOEM_*`).
    - Do not reintroduce hardcoded carrier/region defaults inside runtime code; keep defaults neutral and place regional values in `presets/*.json`.
+   - Do not introduce heavy Go dependencies (`testing`, `net/http`, `crypto/tls`, `crypto/x509`, `vendor/golang.org/x/net`, `regexp`, `regexp/syntax`, `encoding/asn1`, `math/big`) into `guard/` or C++ STL (`-nostdlib++`) into `stealth/jni/`.
 4. **No Compiled Artifacts in Git**: Built ZIPs, `.so`, `.apk`, and intermediate headers live under gitignored `dist/` or `build/`.
 
 ## Pre-PR Verification Checklist
@@ -19,11 +20,12 @@ Run all checks locally before opening a pull request:
 # 1. Privacy & LF gatekeeper
 python tools/verify_privacy_leak.py
 
-# 2. Go 6-profile verification (host + linux/arm64 + race detector)
+# 2. Go 6-profile verification (host + linux/arm64 + bloat dep gate + race detector)
 cd guard
 for tags in oem_hyperos oem_aosp oem_oplus oem_oneui oem_generic oem_generic,kernel_compat,transport_vpn; do
   go vet -tags "$tags" ./...
   GOOS=linux GOARCH=arm64 go vet -tags "$tags" ./...
+  ! GOOS=linux GOARCH=arm64 go list -tags "$tags" -deps ./cmd/guard | grep -qxE 'testing|net/http|crypto/tls|crypto/x509|vendor/golang\.org/x/net|regexp|regexp/syntax|encoding/asn1|math/big'
   go test -race -count=1 -tags "$tags" ./...
 done
 cd ..

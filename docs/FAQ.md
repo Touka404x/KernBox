@@ -14,7 +14,7 @@
 
 1. 若设备尚无工作资料用户（常见 UID 起始 `user_id = 10`），可通过设备支持的 Work Profile 管理工具（如 Shelter、Insular 或设备策略控制器）预先创建好 Work Profile。
 2. 安装发布包里的 [`KernBox.apk`](../controller/) 到主空间（User 0）。未绑定前直接打开 `KernBox.apk`，顶部的 **Offline Cert Helper** 会自动展示本包签名 **SHA-256 指纹** 与一键复制 `policy.json` 片段（或用 `apksigner verify --print-certs KernBox.apk` 读取），写入 `/data/adb/sandbox_guard/policy.json` 的 `caller_cert_sha256`（见 [`docs/TPROXY_INTEGRATION.md`](TPROXY_INTEGRATION.md)）。
-3. 绑定完成后，主空间打开 **KernBox** 即可一键启停沙盒、点击 `+` 从主空间热导入应用或安装 APK，并支持在 Root 管理器模块列表通过 Action 按钮（`action.sh`）快速切换暂停/恢复、卸载时通过 `uninstall.sh` 自动还原休眠应用与清理防火墙规则。
+3. 绑定完成后，主空间打开 **KernBox** 即可一键启停沙盒、点击 `+` 从主空间热导入应用或安装 APK，并支持在控制中心添加 **KernBox 快捷磁贴**（1-RPC 直切开关）以及在 Root 管理器模块列表通过 Action 按钮（`action.sh`）快速切换暂停/恢复；卸载时通过 `uninstall.sh` 自动还原休眠应用与清理防火墙规则。
 
 ---
 
@@ -45,7 +45,7 @@ flowchart TD
 
 ### 4. `KernBoxVerify.apk` 的 12 项体检出现 `warn` 怎么办？为什么测完要卸载？
 
-1. **`keymint_rot_locked` 为 `warn`**：说明手机 Bootloader 处于解锁状态，硬件密钥认证链需搭配 KernelSU umount、TrickyStore 与 PlayIntegrityFix 模块处理（属于 TEE 伴侣层职责，KernBox 负责系统/内核网络与 Binder 边界）。
+1. **`keymint_rot_locked` 为 `warn`**：说明手机 Bootloader 处于解锁状态，硬件密钥认证链需搭配 KernelSU umount、TrickyStore 与 PlayIntegrityFix 模块处理（属于 TEE 伴侣层职责）。若设备已安装 TrickyStore，KernBox 的 `sync-policies` 会自动将工作区应用同步写入 `target.txt` 与安全补丁日期并在 `ctl status` 中展示就绪状态。
 2. **`accessibility_risk_clean` 为 `warn`**：关闭非必要系统无障碍服务即可通过 `appAccessRiskVerdict` 洁净检查。
 3. **`usb_debugging_off` 为 `warn`**：这是故意设计的真机验收提醒——全部检查确认通过后，**关闭「开发者选项 → USB 调试」并拔掉数据线**再投入日常使用。
 4. **为什么验收完必须卸载探针**：`KernBoxVerify.apk` 仅用于验收期主动探测隔离与进程卫生，日常保留自签名测试包会成为不必要的已安装应用指纹，验收完成后请执行 `adb uninstall --user <work_user> com.sandbox.verify`。

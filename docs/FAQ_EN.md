@@ -14,7 +14,7 @@
 
 1. If your phone does not have a Work Profile yet (commonly `user_id = 10`), create one using Shelter, Insular, or your DPC manager.
 2. Install [`KernBox.apk`](../controller/) in User 0. Before pinning, open `KernBox.apk` and use its **Offline Cert Helper** card to copy its live **SHA-256 signing digest** or ready-to-paste **`policy.json` snippet** (or inspect with `apksigner verify --print-certs KernBox.apk`) into `/data/adb/sandbox_guard/policy.json` (`caller_cert_sha256`; see [`docs/TPROXY_INTEGRATION_EN.md`](TPROXY_INTEGRATION_EN.md)).
-3. Once pinned, `KernBox.apk` gives one-tap Start/Pause, `+` User 0 import / split-APK install, long-press Stop / Copy Pkg / Remove, and in-app `RUN_PROBE` diagnostics. You can also toggle pause/resume from your Root Manager's module Action button (`action.sh`), and module removal runs `uninstall.sh` to restore hibernated apps and clean up `SBW_*` netfilter rules.
+3. Once pinned, `KernBox.apk` gives one-tap Start/Pause, `+` User 0 import / split-APK install, long-press Stop / Copy Pkg / Remove, and in-app `RUN_PROBE` diagnostics. You can also add the **KernBox Quick Settings tile** (1-RPC toggle) or toggle pause/resume from your Root Manager's module Action button (`action.sh`); module removal runs `uninstall.sh` to restore hibernated apps and clean up `SBW_*` netfilter rules.
 
 ---
 
@@ -45,7 +45,7 @@ flowchart TD
 
 ### 4. How do I handle `warn` items in `KernBoxVerify.apk` (and why uninstall it afterwards)?
 
-1. **`keymint_rot_locked` = `warn`**: The bootloader is unlocked; hardware `RootOfTrust` leaf/chain attestation requires pairing with KernelSU umount + TrickyStore + PlayIntegrityFix.
+1. **`keymint_rot_locked` = `warn`**: The bootloader is unlocked; hardware `RootOfTrust` leaf/chain attestation requires pairing with KernelSU umount + TrickyStore + PlayIntegrityFix. When TrickyStore is installed, KernBox automatically synchronizes sandbox packages into `target.txt` and `security_patch.txt` during `sync-policies` and reports readiness in `ctl status`.
 2. **`accessibility_risk_clean` = `warn`**: Disable non-essential Accessibility Services before running sensitive apps (`appAccessRiskVerdict`).
 3. **`usb_debugging_off` = `warn`**: Expected reminder during ADB setup — once verification passes, **disable Developer Options → USB Debugging** and unplug the cable before daily use.
 4. **Why uninstall `KernBoxVerify.apk`**: Keeping a self-signed instrumentation APK installed inside the sandbox is an unnecessary fingerprint surface. Run `adb uninstall --user <work_user> com.sandbox.verify` immediately after verification.
