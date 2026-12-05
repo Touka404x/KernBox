@@ -297,6 +297,195 @@ class SelectVariantTests(unittest.TestCase):
         self.assertFalse(r_den["ok"])
         self.assertTrue(any("com.android.shell" in e for e in r_den["errors"]))
 
+    def test_default_version_reads_version_file_or_fallback(self):
+        r = sv.select_variant(base_profile())
+        self.assertTrue(r["ok"])
+        version_file = sv.REPO_ROOT / "VERSION"
+        expected = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "1.4.0"
+        self.assertEqual(r["version"], expected)
+        r_override = sv.select_variant(base_profile(), version="1.9.9")
+        self.assertEqual(r_override["version"], "1.9.9")
+
+    def test_page_size_16k_readiness_vs_4k(self):
+        p_16k = base_profile(page_size_bytes=16384)
+        r_16k = sv.select_variant(p_16k, preset="jp-docomo")
+        self.assertTrue(r_16k["ok"])
+        self.assertTrue(r_16k["conflict_summary"]["page_size_16k"])
+        self.assertEqual(r_16k["conflict_summary"]["page_size_bytes"], 16384)
+        self.assertTrue(any("16 KiB" in reason for reason in r_16k["reasons"]))
+        self.assertTrue(any("16 KiB" in warn for warn in r_16k["warnings"]))
+
+        p_4k = base_profile(page_size_bytes=4096)
+        r_4k = sv.select_variant(p_4k, preset="jp-docomo")
+        self.assertTrue(r_4k["ok"])
+        self.assertFalse(r_4k["conflict_summary"]["page_size_16k"])
+        self.assertEqual(r_4k["warnings"], [])
+
+    def test_work_profile_dpc_shelter_and_insular_vs_default(self):
+        shelter = "net.typeblog.shelter/.receiver.ShelterDeviceAdminReceiver"
+        r_sh = sv.select_variant(base_profile(work_profile_dpc=shelter), preset="jp-docomo")
+        self.assertTrue(r_sh["ok"])
+        self.assertEqual(r_sh["conflict_summary"]["non_default_dpc"], shelter)
+        self.assertTrue(r_sh["conflict_summary"]["has_conflicts"])
+        self.assertIn("--admin", r_sh["recommended_bootstrap_pin_args"])
+        self.assertIn(shelter, r_sh["recommended_bootstrap_pin_args"])
+        self.assertIn(f"--admin {shelter}", r_sh["commands"]["bootstrap_pin"])
+        self.assertTrue(any("Shelter" in w and "--admin" in w for w in r_sh["warnings"]))
+
+        insular = "com.oasisfeng.island.fdroid/.IslandDeviceAdminReceiver"
+        r_in = sv.select_variant(base_profile(work_profile_dpc=insular), preset="jp-docomo")
+        self.assertTrue(any("Insular" in w and "--admin" in w for w in r_in["warnings"]))
+        self.assertIn(insular, r_in["recommended_bootstrap_pin_args"])
+
+        r_def = sv.select_variant(
+            base_profile(work_profile_dpc="com.sandbox.controller/.SandboxAdminReceiver"),
+            preset="jp-docomo",
+        )
+        self.assertEqual(r_def["conflict_summary"]["non_default_dpc"], "")
+        self.assertEqual(r_def["recommended_bootstrap_pin_args"], [])
+        self.assertEqual(r_def["warnings"], [])
+
+    def test_box4root_coexistence_preflight(self):
+        p = base_profile(
+            conflicts={
+                "proxy_dirs": ["box"],
+                "proxy_modules": ["box_for_root"],
+                "ip_rule_pref_2025": False,
+                "route_table_2027": False,
+                "fwmark_0x1a": False,
+                "tproxy_port_1537_in_use": False,
+                "host_proxy_mangle_prefix": "BOX_",
+            },
+        )
+        r = sv.select_variant(p, preset="jp-docomo")
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["conflict_summary"]["coexistence_mode"], "box4root")
+        self.assertTrue(r["conflict_summary"]["has_conflicts"])
+        args = r["recommended_bootstrap_pin_args"]
+        self.assertIn("--proxy-skip-prefix", args)
+        self.assertIn("BOX_", args)
+        self.assertIn("--proxy-dir", args)
+        self.assertIn("/data/adb/box/run", args)
+        self.assertIn("--proxy-config", args)
+        self.assertIn("/data/adb/box/mihomo/config.yaml", args)
+        self.assertIn("adapters/box4root/", "\n".join(r["warnings"]))
+
+        p_sb = base_profile(
+            conflicts={
+                "proxy_dirs": ["box", "sing-box"],
+                "proxy_modules": ["box4root"],
+                "host_proxy_mangle_prefix": "BOX_",
+            },
+        )
+        r_sb = sv.select_variant(p_sb, preset="jp-docomo")
+        self.assertIn("/data/adb/box/sing-box/config.json", r_sb["recommended_bootstrap_pin_args"])
+
+    def test_non_box_host_proxy_mangle_prefix(self):
+        p = base_profile(
+            conflicts={
+                "proxy_dirs": ["clash"],
+                "proxy_modules": ["clash_for_magisk"],
+                "host_proxy_mangle_prefix": "CLASH_",
+            },
+        )
+        r = sv.select_variant(p, preset="jp-docomo")
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["conflict_summary"]["coexistence_mode"], "host_proxy")
+        self.assertEqual(r["recommended_bootstrap_pin_args"], ["--proxy-skip-prefix", "CLASH_"])
+        self.assertTrue(any("CLASH_" in w for w in r["warnings"]))
+
+    def test_port_mark_rule_table_collisions_and_existing_guard_suppression(self):
+        collisions_obj = {
+            "proxy_dirs": [],
+            "proxy_modules": [],
+            "ip_rule_pref_2025": True,
+            "route_table_2027": True,
+            "fwmark_0x1a": True,
+            "tproxy_port_1537_in_use": True,
+            "host_proxy_mangle_prefix": "",
+        }
+        r = sv.select_variant(base_profile(conflicts=collisions_obj), preset="jp-docomo")
+        self.assertTrue(r["ok"])
+        self.assertEqual(
+            set(r["conflict_summary"]["collisions"]),
+            {"tproxy_port_1537", "fwmark_0x1a", "ip_rule_pref_2025", "route_table_2027"},
+        )
+        self.assertIn("--tproxy-port", r["recommended_bootstrap_pin_args"])
+        self.assertIn("1538", r["recommended_bootstrap_pin_args"])
+        self.assertIn("--tproxy-mark", r["recommended_bootstrap_pin_args"])
+        self.assertIn("0x1b", r["recommended_bootstrap_pin_args"])
+        joined = "\n".join(r["warnings"])
+        self.assertIn("1537", joined)
+        self.assertIn("0x1a", joined)
+        self.assertIn("2025", joined)
+        self.assertIn("2027", joined)
+
+        r_existing = sv.select_variant(
+            base_profile(existing_guard_installed=True, conflicts=collisions_obj),
+            preset="jp-docomo",
+        )
+        self.assertEqual(r_existing["conflict_summary"]["collisions"], [])
+        self.assertEqual(r_existing["recommended_bootstrap_pin_args"], [])
+        self.assertTrue(len(r_existing["conflict_summary"]["notes"]) >= 4)
+
+    def test_granular_stealth_ecosystem_fields(self):
+        p_ksu = base_profile(
+            zygisk_provider="zygisknext",
+            susfs_detected=True,
+            trickystore_detected=True,
+            shamiko_detected=False,
+            real_device_readiness={
+                "bootloader_verified_state": "orange",
+                "bootloader_flash_locked": "0",
+            },
+        )
+        r_ksu = sv.select_variant(p_ksu, preset="jp-docomo")
+        self.assertTrue(r_ksu["ok"])
+        # Top-level trickystore_detected satisfies unlocked BL warning
+        self.assertFalse(any("TrickyStore" in w for w in r_ksu["warnings"]))
+        reasons = "\n".join(r_ksu["reasons"])
+        self.assertIn("zygisknext", reasons)
+        self.assertIn("SuSFS", reasons)
+        self.assertIn("TrickyStore", reasons)
+
+        p_mismatch = base_profile(root_manager="ksu", zygisk_provider="magisk_builtin")
+        r_mis = sv.select_variant(p_mismatch, preset="jp-docomo")
+        self.assertTrue(any("magisk_builtin" in w for w in r_mis["warnings"]))
+
+        p_magisk_shamiko = base_profile(
+            root_manager="magisk",
+            root_version="27.0:MAGISK",
+            zygisk_provider="magisk_builtin",
+            shamiko_detected=True,
+            susfs_detected=False,
+        )
+        r_ms = sv.select_variant(p_magisk_shamiko, preset="jp-docomo")
+        self.assertFalse(any("Enforce DenyList" in w for w in r_ms["warnings"]))
+        self.assertTrue(any("Shamiko" in reason for reason in r_ms["reasons"]))
+
+    def test_combined_shelter_box4root_16k_and_port_collision(self):
+        shelter = "net.typeblog.shelter/.receiver.ShelterDeviceAdminReceiver"
+        p = base_profile(
+            page_size_bytes=16384,
+            work_profile_dpc=shelter,
+            conflicts={
+                "proxy_dirs": ["box"],
+                "proxy_modules": ["box_for_root"],
+                "host_proxy_mangle_prefix": "BOX_",
+                "tproxy_port_1537_in_use": True,
+                "fwmark_0x1a": False,
+                "ip_rule_pref_2025": False,
+                "route_table_2027": False,
+            },
+        )
+        r = sv.select_variant(p, preset="us-tmobile")
+        self.assertTrue(r["ok"])
+        cmd = r["commands"]["bootstrap_pin"]
+        self.assertIn(f"--admin {shelter}", cmd)
+        self.assertIn("--proxy-skip-prefix BOX_", cmd)
+        self.assertIn("--proxy-dir /data/adb/box/run", cmd)
+        self.assertIn("--tproxy-port 1538", cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

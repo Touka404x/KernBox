@@ -1,0 +1,47 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "tag": "sandbox-tproxy",
+      "listen": "127.0.0.1",
+      "listen_port": 1537,
+      "sniff": true
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "shadowsocks",
+      "tag": "sandbox-exit",
+      "server": "proxy.example.invalid",
+      "server_port": 443,
+      "method": "aes-256-gcm",
+      "password": "REPLACE_WITH_YOUR_PASSWORD"
+    },
+    {
+      "type": "block",
+      "tag": "block"
+    }
+  ],
+  "route": {
+    "default_mark": 255,
+    "final": "block",
+    "rules": [
+      {
+        "inbound": [
+          "sandbox-tproxy"
+        ],
+        "outbound": "sandbox-exit"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "REPLACE_WITH_LOCAL_SECRET"
+    }
+  }
+}

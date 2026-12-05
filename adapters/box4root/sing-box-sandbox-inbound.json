@@ -1,0 +1,27 @@
+{
+  "inbounds": [
+    {
+      "type": "tproxy",
+      "tag": "sandbox-tproxy",
+      "listen": "127.0.0.1",
+      "listen_port": 1537,
+      "sniff": true
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "inbound": [
+          "sandbox-tproxy"
+        ],
+        "outbound": "sandbox-exit"
+      }
+    ]
+  },
+  "experimental": {
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "REPLACE_WITH_LOCAL_SECRET"
+    }
+  }
+}

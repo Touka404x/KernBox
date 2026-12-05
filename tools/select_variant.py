@@ -16,6 +16,24 @@ MATRIX_KERNEL_ROOTS = {
     "k510": ("ksu", "magisk", "apatch"),
     "k419": ("ksu_legacy", "magisk", "apatch"),
 }
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+DEFAULT_DPC_COMPONENT = "com.sandbox.controller/.SandboxAdminReceiver"
+VALID_ZYGISK_PROVIDERS = ("zygisknext", "rezygisk", "magisk_builtin", "none")
+VALID_MANGLE_PREFIXES = ("BOX_", "CLASH_", "MIHOMO_", "SINGBOX_")
+
+
+def read_default_version() -> str:
+    version_file = REPO_ROOT / "VERSION"
+    try:
+        text = version_file.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    except OSError:
+        pass
+    return "1.4.0"
+
+
+DEFAULT_VERSION = read_default_version()
 CUSTOM_AOSP_FLAVOR_TOKENS = (
     "lineage",
     "graphene",
@@ -139,10 +157,25 @@ def install_command_for_root(root: str, artifact: str) -> str:
     return f"adb push {artifact} {remote}"
 
 
-def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Optional[str] = None) -> Dict[str, Any]:
+def _describe_dpc_owner(component: str) -> str:
+    low = component.lower()
+    if "shelter" in low:
+        return "Shelter"
+    if "island.fdroid" in low:
+        return "Insular"
+    if "island" in low:
+        return "Island"
+    return "non-default DPC"
+
+
+def select_variant(profile: Dict[str, Any], version: Optional[str] = None, preset: Optional[str] = None) -> Dict[str, Any]:
+    resolved_version = version if version is not None else read_default_version()
     errors: List[str] = []
     warnings: List[str] = []
     reasons: List[str] = []
+    recommended_bootstrap_pin_args: List[str] = []
+    collisions: List[str] = []
+    conflict_notes: List[str] = []
 
     abi = str(profile.get("cpu_abi") or "").strip().lower()
     if abi != "arm64-v8a":
@@ -153,6 +186,15 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
         errors.append("Missing android_sdk in device profile (Android 12 / API 31+ required).")
     elif sdk < 31:
         errors.append(f"Unsupported Android SDK {sdk} (Android {profile.get('android_release') or '?'}): API 31+ (Android 12+) is required.")
+
+    raw_page_size = profile.get("page_size_bytes")
+    page_size_bytes = int(raw_page_size) if isinstance(raw_page_size, int) and not isinstance(raw_page_size, bool) and raw_page_size > 0 else 0
+    if page_size_bytes == 16384:
+        reasons.append("16 KiB page size (16384 B) detected: KernBox v1.4.0+ ARM64 ELF binaries are 16 KiB PT_LOAD aligned.")
+        warnings.append(
+            "16 KiB page size (16384 B) detected: KernBox ARM64 binaries are 16 KiB page-size ready, "
+            "but verify your external TProxy core (mihomo/sing-box) and Zygisk provider also support 16 KiB pages."
+        )
 
     oem, oem_reason = determine_oem(profile)
     reasons.append(oem_reason)
@@ -171,11 +213,21 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
         if root not in allowed_roots:
             errors.append(f"Unsupported combination ({kernel}, {root}); expected root in {allowed_roots}.")
 
-    if not profile.get("zygisk_detected", False):
+    zygisk_provider = str(profile.get("zygisk_provider") or "").strip().lower()
+    zygisk_detected = bool(profile.get("zygisk_detected", False))
+    if not zygisk_detected:
         if root == "magisk":
             warnings.append("Zygisk is NOT active in Magisk: enable 'Zygisk' in Magisk Settings and reboot so SystemServer/Phone stealth works.")
         else:
             warnings.append(f"Zygisk module (ZygiskNext / ReZygisk) NOT detected alongside {root or 'root'}: install ZygiskNext or ReZygisk before expecting SystemServer/Phone stealth.")
+    elif zygisk_provider in ("zygisknext", "rezygisk", "magisk_builtin"):
+        reasons.append(f"Zygisk provider detected: {zygisk_provider}.")
+        if root in ("ksu", "ksu_legacy", "apatch") and zygisk_provider == "magisk_builtin":
+            warnings.append(
+                f"Zygisk provider reports 'magisk_builtin' alongside {root}: install ZygiskNext or ReZygisk for reliable injection."
+            )
+    elif zygisk_provider == "none":
+        warnings.append("zygisk_provider reports 'none': confirm ZygiskNext, ReZygisk, or Magisk built-in Zygisk is active.")
 
     if "tproxy_capable" in profile and not profile.get("tproxy_capable"):
         warnings.append("TProxy netfilter target not confirmed in /proc/net/ip_tables_targets; verify kernel CONFIG_NETFILTER_XT_TARGET_TPROXY or use a TProxy-capable kernel.")
@@ -183,11 +235,47 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
     work_users = profile.get("work_profile_users") or []
     work_user = int(work_users[0]) if work_users else 10
     if not work_users:
-        warnings.append("No active Work Profile user detected yet; provision User 10 via Shelter / TestDPC / your profile controller before activating guard rules.")
+        warnings.append("No active Work Profile user detected yet; provision User 10 via ADB (pm create-user --profileOf 0 --managed KernBox) or Shelter/Insular before activating guard rules.")
+
+    work_profile_dpc = str(profile.get("work_profile_dpc") or "").strip()
+    non_default_dpc = ""
+    if work_profile_dpc and work_profile_dpc != DEFAULT_DPC_COMPONENT:
+        non_default_dpc = work_profile_dpc
+        recommended_bootstrap_pin_args.extend(["--admin", work_profile_dpc])
+        dpc_label = _describe_dpc_owner(work_profile_dpc)
+        warnings.append(
+            f"Work Profile DPC is owned by {dpc_label} ({work_profile_dpc}): pass --admin {work_profile_dpc} "
+            "to `sandbox_guard ctl bootstrap-pin` so WorkDPCMatches succeeds without 'device_policy owner check failed'."
+        )
+        conflict_notes.append(f"Non-default Work Profile DPC owner ({dpc_label}): {work_profile_dpc}")
 
     readiness = profile.get("real_device_readiness")
     if not isinstance(readiness, dict):
         readiness = {}
+
+    trickystore_detected = (
+        bool(profile.get("trickystore_detected"))
+        if "trickystore_detected" in profile
+        else bool(readiness.get("trickystore_detected"))
+    )
+    susfs_detected = (
+        bool(profile.get("susfs_detected"))
+        if "susfs_detected" in profile
+        else bool(readiness.get("susfs_detected"))
+    )
+    shamiko_detected = (
+        bool(profile.get("shamiko_detected"))
+        if "shamiko_detected" in profile
+        else bool(readiness.get("shamiko_detected"))
+    )
+
+    if trickystore_detected:
+        reasons.append("TrickyStore detected: KernBox sync-policies will auto-sync Work Profile packages to target.txt.")
+    if susfs_detected:
+        reasons.append("SuSFS detected: kernel-level mount hiding pairs cleanly with KernBox memfd /proc/maps hygiene.")
+    if shamiko_detected:
+        reasons.append("Shamiko detected: keep com.sandbox.controller exempt from socket blocking so ctrl.sock stays reachable.")
+
     if not preset:
         warnings.append(
             "Default 'neutral' config leaves spoof_carrier=false and spoof_device_region=false; "
@@ -196,12 +284,21 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
         )
     vb_state = str(readiness.get("bootloader_verified_state") or "").strip().lower()
     flash_locked = str(readiness.get("bootloader_flash_locked") or "").strip()
-    if ((vb_state and vb_state != "green") or flash_locked == "0") and not readiness.get("trickystore_detected"):
+    if ((vb_state and vb_state != "green") or flash_locked == "0") and not trickystore_detected:
         warnings.append(
             "Unlocked bootloader detected without TrickyStore: hardware KeyMint RootOfTrust attestation "
             "will still reveal unlocked state unless paired with TrickyStore (+ PlayIntegrityFix)."
         )
-    if root == "magisk" and readiness.get("root_hider_detected") is False:
+    has_root_hider = susfs_detected or shamiko_detected or bool(readiness.get("root_hider_detected"))
+    root_hider_explicitly_false = (
+        readiness.get("root_hider_detected") is False
+        or (
+            "susfs_detected" in profile
+            and "shamiko_detected" in profile
+            and not has_root_hider
+        )
+    )
+    if root == "magisk" and not has_root_hider and root_hider_explicitly_false:
         warnings.append(
             "Magisk detected without Shamiko / Zygisk Assistant / SuSFS: enable Enforce DenyList "
             "(or install Shamiko) so /proc/self/mountinfo and su paths stay hidden."
@@ -217,6 +314,123 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
             "can trigger Play Integrity appAccessRiskVerdict; disable them before sensitive use."
         )
 
+    conflicts = profile.get("conflicts")
+    if not isinstance(conflicts, dict):
+        conflicts = {}
+    proxy_dirs = [
+        str(d).rstrip("/").split("/")[-1]
+        for d in (conflicts.get("proxy_dirs") or [])
+        if str(d).strip()
+    ]
+    proxy_modules = [
+        str(m).strip()
+        for m in (conflicts.get("proxy_modules") or [])
+        if str(m).strip()
+    ]
+    raw_prefix = str(conflicts.get("host_proxy_mangle_prefix") or "").strip().upper()
+    host_mangle_prefix = raw_prefix if raw_prefix in VALID_MANGLE_PREFIXES else ""
+    existing_guard = bool(profile.get("existing_guard_installed"))
+
+    is_box4root = (
+        host_mangle_prefix == "BOX_"
+        or any(d in ("box", "box_bll") for d in proxy_dirs)
+        or any("box" in m.lower() and "sandbox" not in m.lower() for m in proxy_modules)
+    )
+    uses_singbox_only = (
+        (
+            any("sing-box" in d.lower() or "singbox" in d.lower() for d in proxy_dirs)
+            or any("sing" in m.lower() for m in proxy_modules)
+        )
+        and not any(d in ("mihomo", "clash") for d in proxy_dirs)
+    )
+
+    coexistence_mode = "standalone"
+    if is_box4root:
+        coexistence_mode = "box4root"
+        box_cfg = "/data/adb/box/sing-box/config.json" if uses_singbox_only else "/data/adb/box/mihomo/config.yaml"
+        recommended_bootstrap_pin_args.extend([
+            "--proxy-dir", "/data/adb/box/run",
+            "--proxy-config", box_cfg,
+            "--proxy-pid", "/data/adb/box/run/box.pid",
+            "--proxy-ack", "/data/adb/box/run/sandbox_ack.v1.json",
+            "--proxy-skip-prefix", "BOX_",
+        ])
+        warnings.append(
+            "Host proxy box4root detected (BOX_ chain / /data/adb/box): use adapters/box4root/ for zero-conflict coexistence "
+            "(User 0 stays on table 2024:1536, Work Profile uses table 2027:1537) and pass the recommended --proxy-* flags to bootstrap-pin."
+        )
+        conflict_notes.append("Coexistence with box4root: use adapters/box4root/ with --proxy-skip-prefix BOX_.")
+    elif host_mangle_prefix:
+        coexistence_mode = "host_proxy"
+        recommended_bootstrap_pin_args.extend(["--proxy-skip-prefix", host_mangle_prefix])
+        warnings.append(
+            f"Host proxy mangle chain prefix {host_mangle_prefix} detected: pass --proxy-skip-prefix {host_mangle_prefix} "
+            "to bootstrap-pin and add a Work Profile UID RETURN rule at the top of the host proxy chain."
+        )
+        conflict_notes.append(f"Host proxy mangle prefix detected: {host_mangle_prefix}.")
+    elif any(d != "sandbox_proxy" for d in proxy_dirs) or proxy_modules:
+        coexistence_mode = "host_proxy"
+        warnings.append(
+            f"Existing host proxy artifacts detected (dirs={proxy_dirs or 'none'}, modules={proxy_modules or 'none'}): "
+            "verify host mangle chains do not capture Work Profile UIDs before activating sandbox_guard."
+        )
+        conflict_notes.append("Existing host proxy directories or modules detected.")
+
+    if bool(conflicts.get("tproxy_port_1537_in_use")):
+        if not existing_guard:
+            collisions.append("tproxy_port_1537")
+            recommended_bootstrap_pin_args.extend(["--tproxy-port", "1538"])
+            warnings.append(
+                "TProxy port 1537 (0x0601) is already in use: pass an alternate --tproxy-port (e.g. --tproxy-port 1538) "
+                "to bootstrap-pin and configure your sandbox-tproxy inbound to match."
+            )
+        else:
+            conflict_notes.append("Port 1537 is in use alongside an existing KernBox install.")
+
+    if bool(conflicts.get("fwmark_0x1a")):
+        if not existing_guard:
+            collisions.append("fwmark_0x1a")
+            recommended_bootstrap_pin_args.extend(["--tproxy-mark", "0x1b"])
+            warnings.append(
+                "Netfilter fwmark 0x1a (26) is already in use: pass an alternate --tproxy-mark (e.g. --tproxy-mark 0x1b; "
+                "avoid forbidden marks 0x14 and 0x19) to bootstrap-pin."
+            )
+        else:
+            conflict_notes.append("fwmark 0x1a is present alongside an existing KernBox install.")
+
+    if bool(conflicts.get("ip_rule_pref_2025")):
+        if not existing_guard:
+            collisions.append("ip_rule_pref_2025")
+            warnings.append(
+                "Policy routing priority 2025 (ip -4 rule show) is already occupied: inspect existing host ip rules "
+                "to avoid priority conflicts with sandbox_guard."
+            )
+        else:
+            conflict_notes.append("ip rule pref 2025 is present alongside an existing KernBox install.")
+
+    if bool(conflicts.get("route_table_2027")):
+        if not existing_guard:
+            collisions.append("route_table_2027")
+            warnings.append(
+                "Routing table 2027 is already populated (ip -4 route show table 2027): verify no third-party proxy "
+                "owns table 2027 before starting sandbox_guard."
+            )
+        else:
+            conflict_notes.append("Route table 2027 is present alongside an existing KernBox install.")
+
+    conflict_summary: Dict[str, Any] = {
+        "has_conflicts": bool(collisions) or bool(non_default_dpc) or coexistence_mode != "standalone",
+        "coexistence_mode": coexistence_mode,
+        "proxy_dirs": proxy_dirs,
+        "proxy_modules": proxy_modules,
+        "host_proxy_mangle_prefix": host_mangle_prefix,
+        "non_default_dpc": non_default_dpc,
+        "page_size_bytes": page_size_bytes,
+        "page_size_16k": page_size_bytes == 16384,
+        "collisions": collisions,
+        "notes": conflict_notes,
+    }
+
     artifact = f"KernBox-{oem}-{kernel}-{root}-arm64.zip" if (not errors and root) else None
 
     result: Dict[str, Any] = {
@@ -224,18 +438,22 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
         "oem": oem,
         "kernel": kernel,
         "root": root,
-        "version": version,
+        "version": resolved_version,
         "artifact": artifact,
         "target_work_user": work_user,
         "reasons": reasons,
         "warnings": warnings,
         "errors": errors,
+        "conflict_summary": conflict_summary,
+        "recommended_bootstrap_pin_args": recommended_bootstrap_pin_args,
         "commands": {},
     }
     if artifact:
+        pin_tail = (" " + " ".join(recommended_bootstrap_pin_args)) if recommended_bootstrap_pin_args else ""
         cmds = {
             "install": install_command_for_root(root, artifact),
             "reboot": "adb reboot",
+            "bootstrap_pin": f'adb shell su -c "/data/adb/sandbox_guard/sandbox_guard ctl bootstrap-pin{pin_tail}"',
             "status_check": 'adb shell su -c "/data/adb/sandbox_guard/sandbox_guard ctl variant-info && /data/adb/sandbox_guard/sandbox_guard ctl status && /data/adb/sandbox_guard/sandbox_guard ctl stealth-status"',
             "verify_install": f'adb install -r --user {work_user} KernBoxVerify.apk && adb shell am instrument --user {work_user} -w com.sandbox.verify/com.sandbox.verify.NetworkProbe',
             "verify_cleanup": f"adb uninstall --user {work_user} com.sandbox.verify",
@@ -253,7 +471,7 @@ def select_variant(profile: Dict[str, Any], version: str = "1.3.0", preset: Opti
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Select optimal KernBox variant from device_profile.json")
     p.add_argument("--profile", required=True, help="Path to device_profile.json (or '-' for stdin)")
-    p.add_argument("--version", default="1.3.0", help="Release version tag")
+    p.add_argument("--version", default=None, help="Release version tag (defaults to root VERSION file)")
     p.add_argument("--preset", help="Optional preset name under presets/ (e.g. jp-docomo, us-tmobile)")
     p.add_argument("--json", action="store_true", help="Emit structured JSON output")
     args = p.parse_args(argv)
@@ -273,9 +491,19 @@ def main(argv=None) -> int:
                 print(f"  [WARN]  {warn}", file=sys.stderr)
             return 2
         print(f"SELECTED VARIANT : {res['artifact']}")
-        print(f"PROFILE TUPLE    : oem={res['oem']} kernel={res['kernel']} root={res['root']} work_user={res['target_work_user']}")
+        print(f"PROFILE TUPLE    : oem={res['oem']} kernel={res['kernel']} root={res['root']} work_user={res['target_work_user']} version={res['version']}")
         for r in res["reasons"]:
             print(f"  - {r}")
+        cs = res["conflict_summary"]
+        if cs["has_conflicts"] or cs["page_size_16k"]:
+            print(
+                f"CONFLICT SUMMARY : mode={cs['coexistence_mode']} "
+                f"dpc={cs['non_default_dpc'] or 'default'} "
+                f"collisions={','.join(cs['collisions']) or 'none'} "
+                f"page_size={cs['page_size_bytes'] or 'unknown'}"
+            )
+        if res["recommended_bootstrap_pin_args"]:
+            print(f"BOOTSTRAP-PIN    : {' '.join(res['recommended_bootstrap_pin_args'])}")
         for w in res["warnings"]:
             print(f"  [WARN] {w}")
         print("\nNEXT COMMANDS:")

@@ -1,0 +1,36 @@
+# Standalone Mihomo configuration snippet for KernBox (/data/adb/sandbox_proxy/config.yaml)
+# Replace placeholder server/secret values ON-DEVICE only. Never commit real credentials or IPs.
+
+mode: rule
+log-level: warning
+ipv6: false
+allow-lan: false
+routing-mark: 255
+external-controller: 127.0.0.1:9090
+secret: REPLACE_WITH_LOCAL_SECRET
+
+listeners:
+  - name: sandbox-tproxy
+    type: tproxy
+    listen: 127.0.0.1
+    port: 1537
+    udp: true
+
+proxies:
+  - name: sandbox-node-placeholder
+    type: ss
+    server: proxy.example.invalid
+    port: 443
+    cipher: aes-256-gcm
+    password: REPLACE_WITH_YOUR_PASSWORD
+    udp: true
+
+proxy-groups:
+  - name: SANDBOX-EXIT
+    type: select
+    proxies:
+      - sandbox-node-placeholder
+
+rules:
+  - IN-NAME,sandbox-tproxy,SANDBOX-EXIT
+  - MATCH,REJECT

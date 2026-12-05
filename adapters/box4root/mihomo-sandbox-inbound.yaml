@@ -1,0 +1,17 @@
+# Incremental Mihomo snippet for box4root coexistence (/data/adb/box/mihomo/config.yaml)
+# Keep your existing User 0 tproxy-port (1536), routing-mark (239), proxies, and proxy-groups untouched.
+# Merge the `listeners` item and prepend the `IN-NAME,sandbox-tproxy,...` rule to your existing `rules`.
+
+listeners:
+  - name: sandbox-tproxy
+    type: tproxy
+    listen: 127.0.0.1
+    port: 1537
+    udp: true
+
+# Ensure your existing external-controller stays bound to loopback only:
+external-controller: 127.0.0.1:9090
+
+rules:
+  # Route all Work Profile traffic arriving on :1537 to your chosen sandbox exit group:
+  - IN-NAME,sandbox-tproxy,SANDBOX-EXIT
