@@ -19,7 +19,7 @@ All notable changes to **KernBox** are documented in this file.
 - **Supply-Chain Hardening, Single-Source `VERSION`, `Makefile` & Per-Variant `updateJson` OTA (`VERSION`, `Makefile`, `packaging/`, `tools/`, `.github/workflows/`)**:
   - Centralized release version into root `VERSION` with CI drift assertions, APK `--version-name`/`--version-code` injection, and a contributor `Makefile` (`make test`, `make verify-privacy`, `make test-python`, `make test-go`, `make test-native`, `make build-apks`).
   - Added per-variant `update-<oem>-<kernel>-<root>.json` OTA manifests in `module.prop.tmpl` and release assets so Root Managers never cross-flash mismatched OEM/kernel tiers.
-  - Added pure-Python `tools/check_elf_16k.py` 16 KiB `PT_LOAD` alignment gate, C11/C++17 ASan+UBSan CI jobs, fail-fast tagged release keystore validation, pinned release actions, and SLSA build provenance attestations (`actions/attest-build-provenance`).
+  - Added pure-Python `tools/check_elf_16k.py` 16 KiB `PT_LOAD` alignment gate, C11/C++17 ASan+UBSan CI jobs, fail-fast tagged release keystore validation, and SLSA build provenance attestations (`actions/attest-build-provenance`).
 - **Direction B Editorial Showcase Suite (`assets/`, `tools/render_showcase.py`)**:
   - Upgraded bilingual Dark/Light hero showcases (`kernbox-showcase-{zh,en}-{dark,light}.png`) with reproducible renderer script.
 

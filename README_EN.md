@@ -102,9 +102,9 @@ flowchart LR
 
 ---
 
-## Real-Device Performance & Footprint Benchmarks
+## Real-Device Performance & Footprint Benchmarks (`v1.3.0` Baseline)
 
-Measured on a rooted ARM64 Android device (Linux 5.10, KernelSU + TProxy):
+Measured on a rooted ARM64 Android device (`v1.3.0`, Linux 5.10, KernelSU + TProxy):
 
 | Component / Metric | Measured Result | Engineering Driver |
 | :--- | :--- | :--- |

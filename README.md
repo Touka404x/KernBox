@@ -102,9 +102,9 @@ flowchart LR
 
 ---
 
-## 真机实测体积与性能
+## 真机实测体积与性能（`v1.3.0` 实测基线）
 
-以下数据均在已 Root 的 ARM64 Android（Linux 5.10, KernelSU + TProxy）真机实测获得：
+以下数据均在 `v1.3.0` 已 Root 的 ARM64 Android（Linux 5.10, KernelSU + TProxy）真机实测获得：
 
 | 组件 / 指标 | 实测结果 | 核心工程手段 |
 | :--- | :--- | :--- |
