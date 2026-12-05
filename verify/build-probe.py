@@ -16,6 +16,28 @@ IS_WIN = os.name == "nt"
 FIXED_DATE = (2026, 11, 25, 0, 0, 0)
 
 
+def read_default_version() -> str:
+    """Read the canonical release version from root VERSION (fallback '1.4.0')."""
+    ver_file = REPO_ROOT / "VERSION"
+    if ver_file.is_file():
+        val = ver_file.read_text(encoding="utf-8").strip().lstrip("vV")
+        if val:
+            return val
+    return "1.4.0"
+
+
+def version_to_code(ver: str) -> str:
+    """Convert semver 'major.minor.patch' to a monotonic integer code (e.g. 1.4.0 -> '10400')."""
+    parts = [int(p) for p in ver.strip().lstrip("vV").split(".") if p.isdigit()]
+    if len(parts) >= 3:
+        return str(parts[0] * 10000 + parts[1] * 100 + parts[2])
+    if len(parts) == 2:
+        return str(parts[0] * 10000 + parts[1] * 100)
+    if len(parts) == 1:
+        return str(parts[0] * 10000)
+    return "10000"
+
+
 def fixed_zipinfo(arcname: str) -> ZipInfo:
     zi = ZipInfo(filename=arcname, date_time=FIXED_DATE)
     zi.compress_type = ZIP_DEFLATED
@@ -207,6 +229,8 @@ def build_apk(args: argparse.Namespace) -> pathlib.Path:
         run_cmd(tc, tc["aapt2"], "compile", "--dir", res_dir, "-o", compiled_res)
 
         unsigned = staging / "unsigned.apk"
+        ver_name = (getattr(args, "version", "") or read_default_version()).strip().lstrip("vV")
+        ver_code = version_to_code(ver_name)
         run_cmd(
             tc,
             tc["aapt2"],
@@ -221,6 +245,10 @@ def build_apk(args: argparse.Namespace) -> pathlib.Path:
             "26",
             "--target-sdk-version",
             "35",
+            "--version-name",
+            ver_name,
+            "--version-code",
+            ver_code,
             "--auto-add-overlay",
             compiled_res,
         )
@@ -259,6 +287,7 @@ def build_apk(args: argparse.Namespace) -> pathlib.Path:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Build KernBoxVerify.apk")
     p.add_argument("--out", help="Output APK path (default: dist/KernBoxVerify.apk)")
+    p.add_argument("--version", default=read_default_version(), help="Release version string (default: root VERSION)")
     p.add_argument("--keystore", help="Optional PKCS12/JKS release keystore path (ephemeral debug key if omitted)")
     p.add_argument("--alias", default="sandbox-verify-probe", help="Keystore key alias")
     p.add_argument("--storepass", default="android", help="Keystore password")

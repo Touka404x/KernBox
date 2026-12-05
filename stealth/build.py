@@ -10,8 +10,11 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parent
 OEMS = ("hyperos", "aosp", "oplus", "oneui", "generic")
 IS_WIN = os.name == "nt"
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import check_elf_16k  # noqa: E402
 
 
 def exe_name(base: str, win_ext: str = ".exe") -> str:
@@ -260,6 +263,8 @@ def verify_elf(tc: dict, so_path: pathlib.Path):
     if disallowed:
         raise AssertionError(f"ELF contains non-system DT_NEEDED entries: {disallowed} (all={needed})")
     print(f"ELF dynamic section verified: zero TEXTREL, DT_NEEDED={needed}")
+    res_16k = check_elf_16k.assert_elf_16k(so_path)
+    print(f"ELF 16 KiB PT_LOAD alignment verified: {res_16k['pt_load_count']} segments")
 
 
 def parse_args(argv=None) -> argparse.Namespace:

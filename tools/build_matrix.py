@@ -13,13 +13,38 @@ import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "packaging"))
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import check_elf_16k  # noqa: E402
 import pack_variant  # noqa: E402
 
+REPO_SLUG = "Touka404x/KernBox"
 OEMS = ("hyperos", "aosp", "oplus", "oneui", "generic")
 KERNEL_ROOT_PAIRS = [
     ("k510", ("ksu", "magisk", "apatch")),
     ("k419", ("ksu_legacy", "magisk", "apatch")),
 ]
+
+
+def read_default_version() -> str:
+    return pack_variant.read_default_version()
+
+
+def build_update_json_payload(oem: str, kernel: str, root: str, version: str) -> dict:
+    clean_ver = version.strip().lstrip("vV")
+    zip_name = f"KernBox-{oem}-{kernel}-{root}-arm64.zip"
+    return {
+        "version": f"v{clean_ver}",
+        "versionCode": int(pack_variant.version_to_code(clean_ver)),
+        "zipUrl": f"https://github.com/{REPO_SLUG}/releases/download/v{clean_ver}/{zip_name}",
+        "changelog": f"https://raw.githubusercontent.com/{REPO_SLUG}/main/CHANGELOG.md",
+    }
+
+
+def write_update_json(out_dir: pathlib.Path, oem: str, kernel: str, root: str, version: str) -> pathlib.Path:
+    out_path = out_dir / f"update-{oem}-{kernel}-{root}.json"
+    payload = build_update_json_payload(oem=oem, kernel=kernel, root=root, version=version)
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return out_path
 
 
 def resolve_go(explicit: str = "") -> str:
@@ -56,6 +81,7 @@ def build_go_guard(go_exe: str, oem: str, kernel: str, version: str, stage_dir: 
         env=env,
         check=True,
     )
+    check_elf_16k.assert_elf_16k(guard_bin)
     return guard_bin
 
 
@@ -73,6 +99,7 @@ def build_native_broker(stage_dir: pathlib.Path, args: argparse.Namespace) -> pa
         cmd.extend(["--ndk", args.ndk])
     print("[broker build] static C11 arm64 sandbox_broker")
     subprocess.run(cmd, cwd=REPO_ROOT, check=True)
+    check_elf_16k.assert_elf_16k(out_bin)
     return out_bin
 
 
@@ -99,12 +126,20 @@ def build_zygisk_oem(oem: str, stage_dir: pathlib.Path, args: argparse.Namespace
         cmd.extend(["--ndk", args.ndk])
     print(f"[stealth build] oem={oem}")
     subprocess.run(cmd, cwd=REPO_ROOT, check=True)
+    check_elf_16k.assert_elf_16k(out_so)
     return out_so
 
 
 def build_verify_apk(out_dir: pathlib.Path, args: argparse.Namespace) -> dict:
     apk_path = out_dir / "KernBoxVerify.apk"
-    cmd = [sys.executable, str(REPO_ROOT / "verify" / "build-probe.py"), "--out", str(apk_path)]
+    cmd = [
+        sys.executable,
+        str(REPO_ROOT / "verify" / "build-probe.py"),
+        "--out",
+        str(apk_path),
+        "--version",
+        args.version,
+    ]
     if args.jdk:
         cmd.extend(["--jdk", args.jdk])
     if args.sdk:
@@ -121,7 +156,14 @@ def build_verify_apk(out_dir: pathlib.Path, args: argparse.Namespace) -> dict:
 
 def build_controller_apk(out_dir: pathlib.Path, args: argparse.Namespace) -> dict:
     apk_path = out_dir / "KernBox.apk"
-    cmd = [sys.executable, str(REPO_ROOT / "controller" / "build-controller.py"), "--out", str(apk_path)]
+    cmd = [
+        sys.executable,
+        str(REPO_ROOT / "controller" / "build-controller.py"),
+        "--out",
+        str(apk_path),
+        "--version",
+        args.version,
+    ]
     if args.controller_keystore:
         cmd.extend(["--keystore", args.controller_keystore])
     if args.controller_alias:
@@ -145,7 +187,7 @@ def build_controller_apk(out_dir: pathlib.Path, args: argparse.Namespace) -> dic
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Build 30-variant KernBox release matrix")
     p.add_argument("--out", type=pathlib.Path, default=REPO_ROOT / "dist", help="Output distribution directory")
-    p.add_argument("--version", default="1.3.0", help="Release version string")
+    p.add_argument("--version", default=read_default_version(), help="Release version string (default: root VERSION)")
     p.add_argument("--oems", nargs="+", choices=OEMS, default=list(OEMS), help="Subset of OEMs to build")
     p.add_argument("--controller-keystore", default="", help="Optional release keystore for KernBox.apk")
     p.add_argument("--controller-alias", default="kernbox-controller", help="Optional keystore alias for KernBox.apk")
@@ -190,6 +232,8 @@ def main(argv=None) -> int:
                         out_zip=out_dir / zip_name,
                         quiet=False,
                     )
+                    update_path = write_update_json(out_dir, oem=oem, kernel=kernel, root=root, version=args.version)
+                    meta["update_json"] = update_path.name
                     variants.append(meta)
 
         checksum_lines = [f"{m['sha256']}  {m['artifact']}" for m in variants]

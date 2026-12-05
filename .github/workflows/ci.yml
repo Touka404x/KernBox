@@ -19,7 +19,20 @@ jobs:
           python-version: "3.12"
       - name: Privacy & CRLF Gatekeeper
         run: python tools/verify_privacy_leak.py
-      - name: Python Variant Selector & Packaging Unit Tests
+      - name: Python Syntax Check (including headless render_showcase.py)
+        run: |
+          python -m py_compile \
+            tools/render_showcase.py \
+            tools/check_elf_16k.py \
+            tools/build_matrix.py \
+            tools/select_variant.py \
+            tools/verify_privacy_leak.py \
+            packaging/pack_variant.py \
+            broker/build.py \
+            stealth/build.py \
+            controller/build-controller.py \
+            verify/build-probe.py
+      - name: Python Unit Tests (packaging, selector, privacy, adapters)
         run: python -m unittest discover -s tools -p "test_*.py" -v
       - name: Shellcheck on rendered packaging & tool scripts
         run: |
@@ -50,21 +63,18 @@ jobs:
         with:
           go-version-file: guard/go.mod
           cache-dependency-path: guard/go.sum
-      - name: Go vet (host & linux/arm64)
+      - name: Go vet, arm64 build & zero-bloat dependency gate
         working-directory: guard
         run: |
           go vet -tags "${{ matrix.tags }}" ./...
           GOOS=linux GOARCH=arm64 go vet -tags "${{ matrix.tags }}" ./...
           GOOS=linux GOARCH=arm64 go build -tags "${{ matrix.tags }}" -o /tmp/guard ./cmd/guard
-          GOOS=linux GOARCH=arm64 go build -tags "${{ matrix.tags }}" -o /tmp/broker ./cmd/broker
           if GOOS=linux GOARCH=arm64 go list -tags "${{ matrix.tags }}" -deps ./cmd/guard | grep -qxE 'testing|net/http|crypto/tls|crypto/x509|vendor/golang\.org/x/net|regexp|regexp/syntax|encoding/asn1|math/big'; then
             echo "ERROR: bloat/test package linked into production sandbox_guard binary"
             exit 1
           fi
-          if GOOS=linux GOARCH=arm64 go list -tags "${{ matrix.tags }}" -deps ./cmd/broker | grep -qx testing; then
-            echo "ERROR: testing package linked into broker"
-            exit 1
-          fi
+      - name: Verify arm64 sandbox_guard 16 KiB ELF PT_LOAD alignment
+        run: python3 tools/check_elf_16k.py /tmp/guard
       - name: Go test (-race)
         working-directory: guard
         run: go test -race -count=1 -timeout 120s -tags "${{ matrix.tags }}" ./...
@@ -82,28 +92,33 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "platforms;android-35" "build-tools;35.0.0"
-      - name: C11 native broker unit tests
+      - name: C11 native broker unit tests (O2 + ASan/UBSan)
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Werror broker/broker_core.c broker/tests/broker_test.c -o /tmp/broker_test
           /tmp/broker_test
-      - name: C++ 5-OEM stealth logic tests
+          gcc -std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Wall -Wextra -Werror broker/broker_core.c broker/tests/broker_test.c -o /tmp/broker_test_asan
+          /tmp/broker_test_asan
+      - name: C++ 5-OEM stealth logic tests (O2 + ASan/UBSan)
         run: |
           for oem in OEM_HYPEROS OEM_OPLUS OEM_ONEUI OEM_AOSP OEM_GENERIC; do
             g++ -std=c++17 -O2 -Wall -Wextra -Werror "-D$oem" stealth/tests/stealth_logic_test.cpp -o /tmp/stealth_test
             /tmp/stealth_test
+            g++ -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all \
+              -Wall -Wextra -Werror "-D$oem" stealth/tests/stealth_logic_test.cpp -o /tmp/stealth_test_asan
+            /tmp/stealth_test_asan
           done
       - name: Java StealthHookHostTest
         run: |
           ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           mkdir -p /tmp/stealth_classes
-          javac --release 11 -encoding UTF-8 -Xlint:all -Werror -cp "$ANDROID_JAR" -d /tmp/stealth_classes \
+          javac --release 11 -encoding UTF-8 -Xlint:all,-options -Werror -cp "$ANDROID_JAR" -d /tmp/stealth_classes \
             stealth/java/com/sandbox/stealth/*.java stealth/tests/StealthHookHostTest.java
           java -cp "/tmp/stealth_classes:$ANDROID_JAR" com.sandbox.stealth.StealthHookHostTest
-
       - name: Java Controller BrokerProtocolHostTest
         run: |
           mkdir -p /tmp/ctrl_classes
-          javac --release 11 -encoding UTF-8 -Xlint:all -Werror -d /tmp/ctrl_classes \
+          javac --release 11 -encoding UTF-8 -Xlint:all,-options -Werror -d /tmp/ctrl_classes \
             controller/java/com/sandbox/controller/BrokerProtocol.java \
             controller/java/com/sandbox/controller/Strings.java \
             controller/tests/BrokerProtocolHostTest.java

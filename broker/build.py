@@ -12,6 +12,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parent
 IS_WIN = os.name == "nt"
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+import check_elf_16k  # noqa: E402
 
 
 def exe_name(base: str, win_ext: str = ".exe") -> str:
@@ -77,6 +79,8 @@ def verify_static_elf(tc: dict, out_bin: pathlib.Path) -> None:
     needed = re.findall(r"Shared library:\s*\[([^\]]+)\]", dyn.stdout)
     if needed:
         raise AssertionError(f"{out_bin} has unexpected DT_NEEDED entries: {needed}")
+    res_16k = check_elf_16k.assert_elf_16k(out_bin)
+    print(f"ELF 16 KiB PT_LOAD alignment verified: {res_16k['pt_load_count']} segments")
 
 
 def build_broker(args: argparse.Namespace) -> pathlib.Path:

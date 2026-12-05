@@ -9,8 +9,19 @@ import sys
 import zipfile
 
 PKG_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = PKG_DIR.parent
 COMMON_DIR = PKG_DIR / "common"
 SEPOLICY_DIR = PKG_DIR / "sepolicy"
+
+
+def read_default_version() -> str:
+    """Read the canonical release version from root VERSION (fallback '1.4.0')."""
+    ver_file = REPO_ROOT / "VERSION"
+    if ver_file.is_file():
+        val = ver_file.read_text(encoding="utf-8").strip().lstrip("vV")
+        if val:
+            return val
+    return "1.4.0"
 
 OEMS = ("hyperos", "aosp", "oplus", "oneui", "generic")
 KERNELS = ("k510", "k419")
@@ -175,7 +186,7 @@ def main(argv=None) -> int:
     p.add_argument("--oem", required=True, choices=OEMS)
     p.add_argument("--kernel", required=True, choices=KERNELS)
     p.add_argument("--root", required=True, choices=ROOTS)
-    p.add_argument("--version", default="1.3.0")
+    p.add_argument("--version", default=read_default_version())
     p.add_argument("--guard-bin", required=True, type=pathlib.Path)
     p.add_argument("--broker-bin", required=True, type=pathlib.Path)
     p.add_argument("--zygisk-so", required=True, type=pathlib.Path)

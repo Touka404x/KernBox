@@ -48,6 +48,22 @@ static void test_authorize_peer_matrix(void) {
     assert(broker_authorize_peer(allow, plat, strlen(plat), allow) != 0);
     assert(broker_authorize_peer(allow, sh, strlen(sh), allow) != 0);
     assert(broker_authorize_peer(allow, ok, strlen(ok), 0) != 0);
+
+    /* Additional security boundaries matching retired Go broker_test.go:
+     * NULL/empty SO_PEERSEC, embedded NUL smuggling, malformed context,
+     * and Android User 0 app UID boundaries (9999 / 100000 / negative). */
+    assert(broker_authorize_peer(allow, NULL, 0, allow) != 0);
+    assert(broker_authorize_peer(allow, "", 0, allow) != 0);
+    const char emb_nul[] = "u:r:untrusted_app\0:isolated_app";
+    assert(broker_authorize_peer(allow, emb_nul, sizeof(emb_nul) - 1, allow) != 0);
+    const char *bad_user = "x:r:untrusted_app:s0";
+    const char *bad_role = "u:x:untrusted_app:s0";
+    assert(broker_authorize_peer(allow, bad_user, strlen(bad_user), allow) != 0);
+    assert(broker_authorize_peer(allow, bad_role, strlen(bad_role), allow) != 0);
+    assert(broker_authorize_peer(9999, ok, strlen(ok), 9999) != 0);
+    assert(broker_authorize_peer(100000, ok, strlen(ok), 100000) != 0);
+    assert(broker_authorize_peer(-1, ok, strlen(ok), allow) != 0);
+    assert(broker_authorize_peer(allow, ok, strlen(ok), -1) != 0);
 }
 
 static void test_validate_rpc_request(void) {
@@ -103,6 +119,19 @@ static void test_validate_rpc_request(void) {
     exact8192[8191] = '}';
     exact8192[8192] = '\0';
     assert(broker_validate_rpc_request(exact8192, 8192, &info, err, sizeof(err)) != 0);
+    assert(strstr(err, "8192") != NULL);
+
+    /* Oversized >8192B frame must be rejected before forwarding. */
+    char over8192[8400];
+    const size_t fill_len = 8200;
+    memcpy(over8192, pfx, plen);
+    memset(over8192 + plen, 'a', fill_len);
+    over8192[plen + fill_len] = '"';
+    over8192[plen + fill_len + 1] = '}';
+    over8192[plen + fill_len + 2] = '\0';
+    err[0] = '\0';
+    assert(broker_validate_rpc_request(over8192, plen + fill_len + 2, &info, err, sizeof(err)) != 0);
+    assert(strstr(err, "8192") != NULL);
 
     /* Reject >32 APK paths. */
     char thirty3[2048];

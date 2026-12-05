@@ -6,9 +6,9 @@ import (
 	"sandbox_guard/internal/oem"
 )
 
-// Injected or overridden via -ldflags "-X sandbox_guard/internal/buildinfo.<Field>=..." at compile time.
+// Default matches root VERSION and is injected/overridden via -ldflags "-X sandbox_guard/internal/buildinfo.<Field>=..." at compile time.
 var (
-	Version   = "1.3.0"
+	Version   = "1.4.0"
 	OEM       = oem.Current().Name
 	Kernel    = kernelTier
 	Transport = transportTier
