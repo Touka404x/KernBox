@@ -28,7 +28,6 @@ signing.properties
 
 # Local AOCI runtime/index files & machine-local host agent configs
 .aoci/
-AGENTS.md
 aoci.txt
 aoci.meta.txt
 aoci.code.txt

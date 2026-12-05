@@ -4,6 +4,31 @@ All notable changes to **KernBox** are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05
+
+### Added
+- **AI-Native Repository Governance & Operator Skill (`AGENTS.md`, `CLAUDE.md`, `skills/kernbox-operator/SKILL.md`)**:
+  - Established root `AGENTS.md` as the Single Source of Truth covering frozen v1 compatibility contracts, zero-bloat/Zero-STL/16 KiB ELF invariants, subsystem verification commands, and multi-agent file ownership.
+  - Added thin `CLAUDE.md` entry mirror and portable `skills/kernbox-operator/SKILL.md` SOP so Claude Code, Codex, Cursor, Antigravity, and Gemini CLI deploy KernBox deterministically out of the box.
+- **Non-Destructive TProxy Playbooks & Coexistence Guides (`agent-prompts/WIRE_TPROXY*.md`, `docs/COEXISTENCE_AND_MIGRATION*.md`)**:
+  - Added bilingual AI playbooks for wiring `box4root` (`BOX_LOCAL` + `table 2024` vs `2027` + `flock /data/adb/.sandbox_netfilter.lock`), standalone `mihomo`, and `sing-box` into `sandbox-tproxy` (`127.0.0.1:1537` TCP+UDP + atomic `sandbox_ack.v1.json`) with instant rollback.
+  - Documented zero-loss Shelter/Insular migration (`bootstrap-pin --admin`) and coexistence boundaries with `ZygiskNext`/`ReZygisk`, `TrickyStore`, `PlayIntegrityFix`, `SuSFS`, and `Shamiko`.
+- **Conflict Pre-Flight Probing & Reference TProxy Adapters (`tools/`, `adapters/`)**:
+  - Expanded read-only `probe_device` & `select_variant.py` pre-flight checks for 16 KiB page size (`getconf PAGESIZE`), existing proxy modules/Netfilter collisions (`pref 2025`, `table 2027`, `fwmark 0x1a`, `:1537`), granular Zygisk/stealth inventory, and active Work Profile DPC owner (`cmd device_policy list-owners`).
+  - Added zero-dependency `adapters/common/write_sandbox_ack.sh` and reference `adapters/{box4root,mihomo,sing-box}/` configs.
+- **Supply-Chain Hardening, Single-Source `VERSION`, `Makefile` & Per-Variant `updateJson` OTA (`VERSION`, `Makefile`, `packaging/`, `tools/`, `.github/workflows/`)**:
+  - Centralized release version into root `VERSION` with CI drift assertions, APK `--version-name`/`--version-code` injection, and a contributor `Makefile` (`make test`, `make verify-privacy`, `make test-python`, `make test-go`, `make test-native`, `make build-apks`).
+  - Added per-variant `update-<oem>-<kernel>-<root>.json` OTA manifests in `module.prop.tmpl` and release assets so Root Managers never cross-flash mismatched OEM/kernel tiers.
+  - Added pure-Python `tools/check_elf_16k.py` 16 KiB `PT_LOAD` alignment gate, C11/C++17 ASan+UBSan CI jobs, fail-fast tagged release keystore validation, pinned release actions, and SLSA build provenance attestations (`actions/attest-build-provenance`).
+- **Direction B Editorial Showcase Suite (`assets/`, `tools/render_showcase.py`)**:
+  - Upgraded bilingual Dark/Light hero showcases (`kernbox-showcase-{zh,en}-{dark,light}.png`) with reproducible renderer script.
+
+### Changed & Fixed
+- **Playbook & Docs Accuracy Closure (`agent-prompts/`, `docs/`, `README*.md`, `ARCHITECTURE.md`)**:
+  - Replaced manual `policy.json` edits across all install/integration guides with atomic `sandbox_guard ctl bootstrap-pin` (writing both `policy.json` and `/dev/socket/sandbox_priv/broker_auth.json`), fixed Work Profile provisioning instructions (explicit ADB/root provisioning or Shelter/Insular `--admin`), documented mandatory TCP+UDP `:1537` `TProxyReadyProbe` checks, and added Android 15/16 Private Space comparison and standalone `KernBoxVerify.apk` pre-audit workflow to `README*.md`.
+- **Broker Consolidation & Controller Monograph Polish (`guard/`, `broker/`, `controller/`)**:
+  - Removed legacy Go `guard/cmd/broker/` in favor of the sole static C11 `broker/` (with expanded `broker_test.c` coverage under ASan+UBSan), and polished `KernBox.apk` (`MainActivity.java`, `ThemePalette.java`, `ToolbarIconView.java`) with a Monograph Ink FAB and crisp custom vector toolbar icons.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added
