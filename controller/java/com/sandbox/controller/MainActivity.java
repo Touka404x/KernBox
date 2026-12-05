@@ -83,8 +83,8 @@ public final class MainActivity extends Activity {
     private TextView appsCountPill;
     private GridLayout appsGrid;
     private LinearLayout emptyStateCard;
-    private ImageView diagIconBtn;
-    private ImageView refreshIconBtn;
+    private FrameLayout diagIconBtn;
+    private FrameLayout refreshIconBtn;
     private FrameLayout fabButton;
     private TextView toastCapsule;
 
@@ -374,10 +374,11 @@ public final class MainActivity extends Activity {
         rootContainer = root;
         fabButton = new FrameLayout(this);
         fabButton.setBackground(ThemePalette.circleRippleDrawable(
-                this, ThemePalette.accentCopper(this), ThemePalette.accentCopperPressed(this), Color.TRANSPARENT));
+                this, ThemePalette.fabSurface(this), ThemePalette.fabPressed(this), ThemePalette.fabBorder(this)));
         fabButton.setElevation(ThemePalette.dp(this, 8f));
         fabButton.setContentDescription(strings.sheetTitle());
-        PlusMarkView fabPlusMark = new PlusMarkView(this);
+        PlusMarkView fabPlusMark = new PlusMarkView(this, ThemePalette.fabInk(this), 2.4f);
+        fabPlusMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         int iconSize = ThemePalette.dp(this, 28f);
         fabButton.addView(fabPlusMark, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
         Motion.attachPressScale(fabButton);
@@ -520,15 +521,16 @@ public final class MainActivity extends Activity {
         pillLp.setMarginEnd(ThemePalette.dp(this, 8f));
         row.addView(modePill, pillLp);
 
-        diagIconBtn = new ImageView(this);
-        diagIconBtn.setImageResource(android.R.drawable.ic_menu_info_details);
-        diagIconBtn.setColorFilter(ThemePalette.inkSecondary(this));
-        diagIconBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int topIconSize = ThemePalette.dp(this, 20f);
+
+        diagIconBtn = new FrameLayout(this);
         diagIconBtn.setContentDescription(strings.diagTitle());
-        diagIconBtn.setPadding(ThemePalette.dp(this, 10f), ThemePalette.dp(this, 10f),
-                ThemePalette.dp(this, 10f), ThemePalette.dp(this, 10f));
         diagIconBtn.setBackground(ThemePalette.circleRippleDrawable(
                 this, ThemePalette.surfaceCard(this), ThemePalette.surfacePressed(this), ThemePalette.borderHairline(this)));
+        ToolbarIconView diagGlyph = new ToolbarIconView(
+                this, ToolbarIconView.Kind.DIAGNOSTICS, ThemePalette.inkSecondary(this));
+        diagGlyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        diagIconBtn.addView(diagGlyph, new FrameLayout.LayoutParams(topIconSize, topIconSize, Gravity.CENTER));
         Motion.attachPressScale(diagIconBtn);
         diagIconBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -543,21 +545,20 @@ public final class MainActivity extends Activity {
         diagLp.setMarginEnd(ThemePalette.dp(this, 8f));
         row.addView(diagIconBtn, diagLp);
 
-        refreshIconBtn = new ImageView(this);
-        refreshIconBtn.setImageResource(android.R.drawable.ic_popup_sync);
-        refreshIconBtn.setColorFilter(ThemePalette.inkSecondary(this));
-        refreshIconBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        refreshIconBtn = new FrameLayout(this);
         refreshIconBtn.setContentDescription(strings.a11yRefresh());
-        refreshIconBtn.setPadding(ThemePalette.dp(this, 10f), ThemePalette.dp(this, 10f),
-                ThemePalette.dp(this, 10f), ThemePalette.dp(this, 10f));
         refreshIconBtn.setBackground(ThemePalette.circleRippleDrawable(
                 this, ThemePalette.surfaceCard(this), ThemePalette.surfacePressed(this), ThemePalette.borderHairline(this)));
+        final ToolbarIconView refreshGlyph = new ToolbarIconView(
+                this, ToolbarIconView.Kind.REFRESH, ThemePalette.inkSecondary(this));
+        refreshGlyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        refreshIconBtn.addView(refreshGlyph, new FrameLayout.LayoutParams(topIconSize, topIconSize, Gravity.CENTER));
         Motion.attachPressScale(refreshIconBtn);
         refreshIconBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 Motion.hapticTap(v);
-                Motion.spinOnce(refreshIconBtn);
+                Motion.spinOnce(refreshGlyph);
                 refreshStatus(true);
             }
         });

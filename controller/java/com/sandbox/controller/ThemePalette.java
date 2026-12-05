@@ -37,6 +37,11 @@ public final class ThemePalette {
     public static final int ACCENT_ERROR = 0xFFB34A3C;
     public static final int ACCENT_ERROR_SOFT = 0xFFF7E7E5;
 
+    // Monograph Ink FAB tokens (light: obsidian ink + warm ivory mark; dark: matte charcoal + hairline border)
+    public static final int FAB_SURFACE = INK_PRIMARY;
+    public static final int FAB_PRESSED = 0xFF313741;
+    public static final int FAB_INK = BG_PAPER;
+
     // Dark warm-obsidian palette
     private static final int DARK_BG_PAPER = 0xFF16181C;
     private static final int DARK_SURFACE_CARD = 0xFF202329;
@@ -58,6 +63,11 @@ public final class ThemePalette {
     private static final int DARK_ACCENT_STONE = 0xFF949087;
     private static final int DARK_ACCENT_ERROR = 0xFFD46A5C;
     private static final int DARK_ACCENT_ERROR_SOFT = 0xFF362220;
+
+    private static final int DARK_FAB_SURFACE = 0xFF242830;
+    private static final int DARK_FAB_PRESSED = DARK_SURFACE_PRESSED;
+    private static final int DARK_FAB_BORDER = 0x24FFFFFF;
+    private static final int DARK_FAB_INK = DARK_INK_PRIMARY;
 
     private ThemePalette() {}
 
@@ -87,6 +97,10 @@ public final class ThemePalette {
     public static int accentErrorSoft(Context ctx) { return isDark(ctx) ? DARK_ACCENT_ERROR_SOFT : ACCENT_ERROR_SOFT; }
     public static int toastSurface(Context ctx) { return isDark(ctx) ? DARK_INK_PRIMARY : INK_PRIMARY; }
     public static int toastInk(Context ctx) { return isDark(ctx) ? DARK_BG_PAPER : Color.WHITE; }
+    public static int fabSurface(Context ctx) { return isDark(ctx) ? DARK_FAB_SURFACE : FAB_SURFACE; }
+    public static int fabPressed(Context ctx) { return isDark(ctx) ? DARK_FAB_PRESSED : FAB_PRESSED; }
+    public static int fabBorder(Context ctx) { return isDark(ctx) ? DARK_FAB_BORDER : Color.TRANSPARENT; }
+    public static int fabInk(Context ctx) { return isDark(ctx) ? DARK_FAB_INK : FAB_INK; }
 
     public static int dp(Context ctx, float value) {
         return Math.round(TypedValue.applyDimension(
