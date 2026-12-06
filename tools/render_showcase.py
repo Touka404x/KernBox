@@ -812,7 +812,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--write-default",
         action="store_true",
-        help="Also copy kernbox-showcase-zh-dark.png to kernbox-showcase.png",
+        help="Also copy kernbox-showcase-en-dark.png to kernbox-showcase.png",
     )
     args = parser.parse_args(argv)
 
@@ -848,8 +848,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.write_default:
         default_dst = out_dir / "kernbox-showcase.png"
-        shutil.copy2(out_dir / "kernbox-showcase-zh-dark.png", default_dst)
-        print(f"[OK] {default_dst.name} (copy of kernbox-showcase-zh-dark.png)")
+        shutil.copy2(out_dir / "kernbox-showcase-en-dark.png", default_dst)
+        print(f"[OK] {default_dst.name} (copy of kernbox-showcase-en-dark.png)")
 
     return 0
 

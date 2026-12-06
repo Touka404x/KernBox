@@ -3,6 +3,7 @@
 All notable changes to **KernBox** are documented in this file.
 
 ## [Unreleased]
+- Switched repository default landing page to English (`README.md`) with Chinese moved to `README_ZH.md`, and updated fallback `assets/kernbox-showcase.png` to the English dark showcase.
 
 ## [1.4.0] - 2026-12-05
 
@@ -74,7 +75,7 @@ All notable changes to **KernBox** are documented in this file.
   - **Long-Press App Management (`AppActionSheet`)**: Long-press any workspace tile to launch, force stop (`STOP_APP`), copy package name, or safely uninstall from the sandbox (`REMOVE_APP` with second-tap confirmation).
   - **Live Diagnostics Sheet (`DiagnosticsSheet`)**: One-tap `RUN_PROBE` inspection from the header showing Isolation Gate, TProxy readiness, active preset, Zygisk stealth state, Private DNS warning, stuck sockets, and `KernBoxVerify.apk` probe posture.
   - **Adaptive Light & Dark Quiet-Luxury Theme (`ThemePalette` + `values-night/styles.xml`)**: Automatically switches between Warm Archival Ivory and Warm Obsidian Charcoal with brushed-copper accents, alongside Android 13+ `OnBackInvokedCallback` predictive back navigation.
-- **Documentation & Governance**: Reorganized bilingual homepages (`README.md` Chinese default + `README_EN.md`) around the core isolation problem, upgraded `ARCHITECTURE.md` with Mermaid diagrams, and added `docs/TPROXY_INTEGRATION.md`, `docs/FAQ.md`, `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/dependabot.yml`.
+- **Documentation & Governance**: Reorganized bilingual homepages (Chinese & English READMEs) around the core isolation problem, upgraded `ARCHITECTURE.md` with Mermaid diagrams, and added `docs/TPROXY_INTEGRATION.md`, `docs/FAQ.md`, `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/dependabot.yml`.
 
 ### Changed
 - **Deterministic Packaging & Zero-Warning CI**: Fixed ZIP entry timestamps/ordering across `pack_variant.py`, `build-controller.py`, and `build-probe.py`; injected `-X sandbox_guard/internal/buildinfo.Version` into release binaries; upgraded GitHub Actions to Node 24 native major versions (`checkout@v7`, `setup-python@v7`, `setup-go@v7`, `setup-java@v6`, `upload-artifact@v7`, `action-gh-release@v3`).

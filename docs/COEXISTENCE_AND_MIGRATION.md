@@ -92,4 +92,4 @@ KernBox 明确划清职责边界，绝不重复造轮子、不内置第三方闭
 | **`Shamiko` / Magisk DenyList** | Magisk 挂载与 Zygisk 痕迹隐藏 | **Magisk 路线推荐**：Magisk 用户建议开启 Enforce DenyList 或安装 Shamiko 隐藏 `/proc/self/mountinfo` 与 `su` 路径。 | 切勿把 `com.sandbox.controller` 加入阻断其连接 `ctrl.sock` 的限制；工作区目标 App 可正常纳入隐藏。 |
 
 > **如何一键验证整套生态是否真正干净？**  
-> 在安装完上述组合后，在 Work Profile 内跑一次 [`KernBoxVerify.apk`](../verify/)（见 [`README.md`](../README.md)），12 项评分卡会一次性验证网络、挂载、`/proc/maps`、`isolatedProcess`、KeyMint TEE 与区域配置，测完立即卸载即可。
+> 在安装完上述组合后，在 Work Profile 内跑一次 [`KernBoxVerify.apk`](../verify/)（见 [`README_ZH.md`](../README_ZH.md)），12 项评分卡会一次性验证网络、挂载、`/proc/maps`、`isolatedProcess`、KeyMint TEE 与区域配置，测完立即卸载即可。
